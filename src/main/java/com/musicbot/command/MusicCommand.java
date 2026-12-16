@@ -102,6 +102,11 @@ public final class MusicCommand
                 System.currentTimeMillis());
     }
 
+    /** Drop a player's cooldown entry (on quit). */
+    public void clearCooldown(UUID uuid) {
+        cooldowns.remove(uuid);
+    }
+
     // ============ GROUP SESSION ============
 
     /**
@@ -449,10 +454,21 @@ public final class MusicCommand
         }
         plugin.getConfigManager().reload();
         plugin.getMusicLibrary().refresh();
+        // Re-resolve ffmpeg against the reloaded
+        // config so a fixed ffmpeg-path takes
+        // effect without a server restart.
+        boolean ffmpegOk = plugin.resolveFfmpeg();
         MessageUtil.send(player,
                 "&aReloaded! Songs: &e"
                         + plugin.getMusicLibrary()
                         .getSongCount());
+        if (!ffmpegOk) {
+            MessageUtil.send(player,
+                    "&c⚠ ffmpeg not found — "
+                            + "playback will fail "
+                            + "until it is installed "
+                            + "or ffmpeg-path is fixed.");
+        }
     }
 
     // ============ HELP ============
