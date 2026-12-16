@@ -29,7 +29,9 @@ public final class ConfigManager {
 
         ffmpegPath = c.getString("ffmpeg-path", "ffmpeg");
         defaultVolume = clamp(c.getInt("default-volume", 50), 0, 100);
-        maxQueueSize = c.getInt("max-queue-size", 50);
+        // A queue size below 1 would make every
+        // /music play fail with "Queue is full!".
+        maxQueueSize = Math.max(1, c.getInt("max-queue-size", 50));
         musicFolder = c.getString("music-folder", "music");
         supportedFormats = c.getStringList("supported-formats");
         if (supportedFormats.isEmpty()) {
@@ -45,6 +47,15 @@ public final class ConfigManager {
     }
 
     public String getFfmpegPath() { return ffmpegPath; }
+
+    /**
+     * Override the ffmpeg executable at runtime
+     * (used when the configured path does not run
+     * but a system ffmpeg on the PATH does).
+     */
+    public void setFfmpegPath(String ffmpegPath) {
+        this.ffmpegPath = ffmpegPath;
+    }
     public int getDefaultVolume() { return defaultVolume; }
     public int getMaxQueueSize() { return maxQueueSize; }
     public String getMusicFolder() { return musicFolder; }

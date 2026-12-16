@@ -29,11 +29,19 @@ public final class TaskUtil {
     }
 
     public static void runSync(Runnable runnable) {
-        Bukkit.getScheduler().runTask(MusicBotPlugin.getInstance(), runnable);
+        MusicBotPlugin plugin = MusicBotPlugin.getInstance();
+        // Scheduling after the plugin was disabled
+        // throws IllegalPluginAccessException;
+        // async workers can still be winding down
+        // at that point, so drop the task instead.
+        if (plugin == null || !plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTask(plugin, runnable);
     }
 
     public static void runSyncLater(Runnable runnable, long delayTicks) {
-        Bukkit.getScheduler().runTaskLater(MusicBotPlugin.getInstance(), runnable, delayTicks);
+        MusicBotPlugin plugin = MusicBotPlugin.getInstance();
+        if (plugin == null || !plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTaskLater(plugin, runnable, delayTicks);
     }
 
     public static void shutdown() {

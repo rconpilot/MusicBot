@@ -88,9 +88,18 @@ public final class NowPlayingDisplay {
                             (data.totalFrames * 20)
                                     / 1000;
 
+                    // While paused the title must keep
+                    // showing the paused state — the
+                    // per-second refresh used to
+                    // overwrite it with the playing
+                    // format within a second.
+                    String stateMark = data.paused
+                            ? "&e⏸ PAUSED &f▶ &e"
+                            : "&f▶ &e";
                     data.bar.setTitle(
                             MessageUtil.colorize(
-                                    "&b♫ MusicBot &f▶ &e"
+                                    "&b♫ MusicBot "
+                                            + stateMark
                                             + truncate(
                                             track.title(), 25)
                                             + " &7["
@@ -148,11 +157,7 @@ public final class NowPlayingDisplay {
     public void showPaused(UUID groupId) {
         DisplayData data = displays.get(groupId);
         if (data != null) {
-            String current = data.bar.getTitle();
-            data.bar.setTitle(
-                    MessageUtil.colorize(
-                            "&b♫ MusicBot &e⏸ PAUSED "
-                                    + "&7| " + current));
+            data.paused = true;
             data.bar.setColor(BarColor.YELLOW);
         }
     }
@@ -164,6 +169,7 @@ public final class NowPlayingDisplay {
                             TrackInfo track) {
         DisplayData data = displays.get(groupId);
         if (data != null) {
+            data.paused = false;
             data.bar.setColor(BarColor.BLUE);
         }
     }
@@ -209,6 +215,7 @@ public final class NowPlayingDisplay {
         final BukkitTask task;
         final int totalFrames;
         volatile int currentFrame;
+        volatile boolean paused;
 
         DisplayData(BossBar bar, BukkitTask task,
                     int totalFrames,

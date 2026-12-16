@@ -2,13 +2,20 @@
 #        MusicBot Configuration
 # ========================================
 
-# Path to ffmpeg executable
-ffmpeg-path: "plugins/MusicBot/ffmpeg.exe"
+# Path to the ffmpeg executable.
+# "ffmpeg" uses the system ffmpeg from the PATH
+# (Linux/macOS package installs, or Windows with
+# ffmpeg added to PATH). On Windows you can also
+# drop ffmpeg.exe into plugins/MusicBot/ and set
+# this to "plugins/MusicBot/ffmpeg.exe".
+# If the configured path does not run, MusicBot
+# automatically falls back to a system ffmpeg.
+ffmpeg-path: "ffmpeg"
 
 # Default volume (0-100)
 default-volume: 50
 
-# Maximum queue size per player
+# Maximum queue size per group session
 max-queue-size: 50
 
 # Music folder (relative to plugin folder)
