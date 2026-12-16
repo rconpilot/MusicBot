@@ -10,7 +10,7 @@ depend:
 commands:
   music:
     description: Music bot commands
-    usage: /music <play|stop|pause|resume|skip|volume|queue|list> [args]
+    usage: /music <play|stop|pause|resume|skip|volume|queue|list|reload> [args]
     permission: musicbot.use
     aliases:
       - m
