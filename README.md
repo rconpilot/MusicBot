@@ -2,7 +2,7 @@
 
 ## 🎬 Demo
 
-![ModelFramework Demo](assets/demo.gif)
+![MusicBot Demo](assets/demo.gif)
 
 A Spigot plugin that plays music through **Simple Voice Chat** groups.
 Works like a Discord music bot, but inside Minecraft!
@@ -24,21 +24,21 @@ Works like a Discord music bot, but inside Minecraft!
 
 | Requirement | Version |
 |---|---|
-| Minecraft Server | Spigot/Paper 1.20.2+ |
+| Minecraft Server | Spigot/Paper 1.20.2+ (verified on Paper 1.21.11) |
 | Java | 21+ |
-| Simple Voice Chat | 2.5.x |
+| Simple Voice Chat | 2.6.x recommended (2.5.x+ supported) |
 | FFmpeg | Any recent version |
 
 ## 📥 Installation
 
 ### Step 1: Install Dependencies
 1. Install [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) on your server
-2. Install [FFmpeg](https://github.com/GyanD/codexffmpeg/releases/download/2026-06-15-git-44d082edc8/ffmpeg-2026-06-15-git-44d082edc8-essentials_build.zip) on your server:
-3. The FFmpeg file will be in zip format. Copy it to the FFmpeg/bin/FFmpeg.exe path and paste it into the Plugins/    
-       MusicBot server path.!!!
-   - **Windows:** Download from [ffmpeg.org](https://ffmpeg.org/download.html), extract, add to PATH
+2. Install FFmpeg on your server:
+   - **Windows:** Download from [ffmpeg.org](https://ffmpeg.org/download.html), extract the zip, and either add its `bin` folder to PATH — or copy `bin/ffmpeg.exe` into your server's `plugins/MusicBot/` folder and set `ffmpeg-path: "plugins/MusicBot/ffmpeg.exe"` in `config.yml`
    - **Linux:** `sudo apt install ffmpeg`
    - **Mac:** `brew install ffmpeg`
+
+   MusicBot uses the system `ffmpeg` from PATH by default, and automatically falls back to it if a configured path does not run.
 
 ### Step 2: Install Plugin
 1. Download `MusicBot.jar` from [Releases](../../releases)
@@ -50,6 +50,8 @@ Works like a Discord music bot, but inside Minecraft!
 2. Use `/music reload` to refresh the song list
 
 ## 🎮 Commands
+
+All commands work with the short alias `/m` too (e.g. `/m play <name>`).
 
 | Command | Description |
 |---|---|
@@ -90,6 +92,19 @@ Works like a Discord music bot, but inside Minecraft!
 ---
 
 ## 📦 Changelog
+
+### v1.2.0 — Revival Update
+
+- **Fixed:** Queued songs could be silently skipped at track end; advancing now happens exactly once per track
+- **Fixed:** A new group-monitor thread spawned per track; a session now runs exactly one
+- **Fixed:** Playback could loop a single frame forever if the DJ's audio player was missing
+- **Fixed:** The ffmpeg conversion timeout never actually fired, and a failed conversion could poison the audio cache with a truncated file
+- **Fixed:** The paused BossBar lost its PAUSED title within a second
+- **Fixed:** Linux servers disabled the plugin with the old Windows-style default ffmpeg path — MusicBot now auto-detects a system ffmpeg, and `/music reload` re-checks it
+- **Improved:** A DJ disconnecting ends their session immediately
+- **Updated:** Built against Spigot API 1.21.8 + voicechat-api 2.6.27, verified live on Paper 1.21.11 with Simple Voice Chat 2.6.x
+
+Full details in [CHANGELOG.md](CHANGELOG.md).
 
 ### v1.1.0 — Group Session Update
 

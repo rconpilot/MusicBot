@@ -27,10 +27,12 @@
 
 ### مرحله ۱: نصب وابستگی‌ها
 1. [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) رو روی سرور نصب کنید
-2. [FFmpeg](https://ffmpeg.org/download.html) رو نصب کنید:
-3. فایل FFmpeg به صورت zip خواهد بود در مسیر FFmpeg/bin/FFmpeg.exe را کپی کنید و به مسیر سرور Plugins/MusicBot بریزید 
-   - **ویندوز:** از ffmpeg.org دانلود و به PATH اضافه کنید
+2. FFmpeg رو روی سرور نصب کنید:
+   - **ویندوز:** از [ffmpeg.org](https://ffmpeg.org/download.html) دانلود کنید، فایل zip رو استخراج کنید و پوشه‌ی `bin` رو به PATH اضافه کنید — یا فایل `bin/ffmpeg.exe` رو توی پوشه‌ی `plugins/MusicBot/` کپی کنید و توی `config.yml` مقدار `ffmpeg-path: "plugins/MusicBot/ffmpeg.exe"` رو بذارید
    - **لینوکس:** `sudo apt install ffmpeg`
+   - **مک:** `brew install ffmpeg`
+
+   موزیک‌بات به‌صورت پیش‌فرض از ffmpeg سیستمی (PATH) استفاده می‌کند و اگر مسیر تنظیم‌شده کار نکند، خودش به ffmpeg سیستمی برمی‌گردد.
 
 ### مرحله ۲: نصب پلاگین
 1. فایل `MusicBot.jar` رو از [Releases](../../releases) دانلود کنید
