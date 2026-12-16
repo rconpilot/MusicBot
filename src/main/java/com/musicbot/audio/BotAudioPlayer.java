@@ -40,6 +40,16 @@ public final class BotAudioPlayer {
             new AtomicBoolean(false);
     private final AtomicBoolean pauseFlag =
             new AtomicBoolean(false);
+    // Guards advanceQueue() so the end-of-track
+    // signal (fired every 20 ms by the audio
+    // supplier) can only advance once per track.
+    private final AtomicBoolean advancing =
+            new AtomicBoolean(false);
+    // Ensures exactly one group-monitor thread
+    // runs per session, no matter how many
+    // tracks play back to back.
+    private final AtomicBoolean monitorActive =
+            new AtomicBoolean(false);
     private final AtomicInteger volume;
     private final AtomicInteger frameIndex =
             new AtomicInteger(0);
@@ -87,12 +97,11 @@ public final class BotAudioPlayer {
         State s = state.get();
         if (s == State.PLAYING || s == State.PAUSED
                 || s == State.LOADING) {
-            if (queue.isFull()) {
+            if (!queue.add(track)) {
                 return CompletableFuture.failedFuture(
                         new RuntimeException(
                                 "Queue is full!"));
             }
-            queue.add(track);
             notifyOwner("&eQueued: &f"
                     + track.title()
                     + " &7(#" + queue.size() + ")");
@@ -105,6 +114,7 @@ public final class BotAudioPlayer {
     public void stop() {
         stopFlag.set(true);
         pauseFlag.set(false);
+        advancing.set(false);
         queue.clear();
 
         // Hide BossBar
@@ -182,6 +192,7 @@ public final class BotAudioPlayer {
 
     public void shutdown() {
         stopFlag.set(true);
+        advancing.set(false);
 
         if (currentGroupId != null) {
             plugin.getNowPlayingDisplay()
@@ -222,6 +233,7 @@ public final class BotAudioPlayer {
         state.set(State.LOADING);
         stopFlag.set(false);
         pauseFlag.set(false);
+        advancing.set(false);
         frameIndex.set(0);
         currentGroupId = group.getId();
 
@@ -305,6 +317,14 @@ public final class BotAudioPlayer {
             return outFile;
         }
 
+        // Convert into a temp file first: a failed
+        // or timed-out conversion must never leave
+        // a truncated .pcm behind that later plays
+        // would mistake for a valid cache entry.
+        File tmpFile = new File(cacheDir,
+                hash + ".tmp-"
+                        + System.nanoTime() + ".pcm");
+
         ProcessBuilder pb = new ProcessBuilder(
                 plugin.getConfigManager().getFfmpegPath(),
                 "-y",
@@ -313,38 +333,58 @@ public final class BotAudioPlayer {
                 "-ar", "48000",
                 "-ac", "1",
                 "-acodec", "pcm_s16le",
-                outFile.getAbsolutePath()
+                tmpFile.getAbsolutePath()
         );
         pb.redirectErrorStream(true);
         Process proc = pb.start();
 
-        // Only log to console, never to player
-        try (BufferedReader br = new BufferedReader(
-                new InputStreamReader(
-                        proc.getInputStream()))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                plugin.debugLog("[ffmpeg] " + line);
+        // Drain ffmpeg output on a separate thread
+        // so the timeout below can actually fire:
+        // reading the stream inline would block
+        // until the process exits on its own.
+        // Output is only logged to console, never
+        // shown to players.
+        Thread drainer = new Thread(() -> {
+            try (BufferedReader br =
+                         new BufferedReader(
+                                 new InputStreamReader(
+                                         proc.getInputStream()))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    plugin.debugLog("[ffmpeg] " + line);
+                }
+            } catch (IOException ignored) {
             }
-        }
+        }, "MusicBot-ffmpeg-drain");
+        drainer.setDaemon(true);
+        drainer.start();
 
-        if (!proc.waitFor(120, TimeUnit.SECONDS)) {
-            proc.destroyForcibly();
-            throw new RuntimeException(
-                    "Audio conversion timed out");
-        }
-        if (proc.exitValue() != 0) {
-            throw new RuntimeException(
-                    "Audio conversion failed");
-        }
-        if (!outFile.exists()
-                || outFile.length() == 0) {
-            throw new RuntimeException(
-                    "Audio conversion produced "
-                            + "no output");
-        }
+        try {
+            if (!proc.waitFor(120, TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                throw new RuntimeException(
+                        "Audio conversion timed out");
+            }
+            if (proc.exitValue() != 0) {
+                throw new RuntimeException(
+                        "Audio conversion failed");
+            }
+            if (!tmpFile.exists()
+                    || tmpFile.length() == 0) {
+                throw new RuntimeException(
+                        "Audio conversion produced "
+                                + "no output");
+            }
 
-        return outFile;
+            java.nio.file.Files.move(
+                    tmpFile.toPath(), outFile.toPath(),
+                    java.nio.file.StandardCopyOption
+                            .REPLACE_EXISTING);
+            return outFile;
+        } finally {
+            // No-op once the file was moved.
+            tmpFile.delete();
+        }
     }
 
     /**
@@ -442,14 +482,33 @@ public final class BotAudioPlayer {
         ap.startPlaying();
     }
 
+    /**
+     * The member whose audio supplier drives the
+     * shared frame clock: normally the DJ, but
+     * if the DJ has no live audio player (e.g.
+     * their channel failed to open) any other
+     * member takes over — otherwise the clock
+     * would never advance and every member would
+     * loop the same frame forever.
+     */
+    private UUID clockUuid() {
+        if (memberAudios.containsKey(ownerUuid)) {
+            return ownerUuid;
+        }
+        return memberAudios.keySet().stream()
+                .findFirst().orElse(null);
+    }
+
     private short[] supplyFrame(UUID memberUuid) {
         if (stopFlag.get() || pauseFlag.get())
             return null;
         List<short[]> frames = currentFrames;
         if (frames == null) return null;
 
+        boolean isClock =
+                memberUuid.equals(clockUuid());
         int idx;
-        if (memberUuid.equals(ownerUuid)) {
+        if (isClock) {
             idx = frameIndex.getAndIncrement();
 
             // Update BossBar progress
@@ -465,7 +524,7 @@ public final class BotAudioPlayer {
         }
 
         if (idx >= frames.size()) {
-            if (memberUuid.equals(ownerUuid)) {
+            if (isClock) {
                 TaskUtil.runSync(this::advanceQueue);
             }
             return null;
@@ -478,19 +537,32 @@ public final class BotAudioPlayer {
     // ============ GROUP MONITOR ============
 
     private void startGroupMonitor() {
+        // One monitor per session: without this
+        // guard every track would spawn another
+        // thread, and monitors from earlier tracks
+        // would keep running alongside the new one.
+        if (!monitorActive.compareAndSet(
+                false, true)) {
+            return;
+        }
         Thread t = new Thread(() -> {
-            while (state.get() == State.PLAYING
-                    || state.get() == State.PAUSED) {
-                try {
-                    if (stopFlag.get()) break;
-                    Thread.sleep(MEMBER_CHECK_MS);
-                    if (stopFlag.get()) break;
-                    TaskUtil.runSync(
-                            this::checkGroupMembership);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
+            try {
+                while (state.get() == State.PLAYING
+                        || state.get() == State.PAUSED) {
+                    try {
+                        if (stopFlag.get()) break;
+                        Thread.sleep(MEMBER_CHECK_MS);
+                        if (stopFlag.get()) break;
+                        TaskUtil.runSync(
+                                this::checkGroupMembership);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread()
+                                .interrupt();
+                        break;
+                    }
                 }
+            } finally {
+                monitorActive.set(false);
             }
         }, "MusicBot-Mon-"
                 + ownerUuid.toString()
@@ -555,8 +627,6 @@ public final class BotAudioPlayer {
                                 currentGroupId, p);
             }
         }
-
-        toRemove.forEach(this::removeMemberPlayer);
     }
 
     // ============ HELPERS ============
@@ -599,6 +669,16 @@ public final class BotAudioPlayer {
     }
 
     private void advanceQueue() {
+        // The audio supplier signals end-of-track
+        // every 20 ms until the state changes, so
+        // several advance calls can be queued on
+        // the main thread at once. Only the first
+        // may run — a second one would poll and
+        // silently skip the next queued song.
+        if (!advancing.compareAndSet(false, true)) {
+            return;
+        }
+
         // Hide current display
         if (currentGroupId != null) {
             plugin.getNowPlayingDisplay()
